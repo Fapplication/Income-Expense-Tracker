@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <!-- Tailwind CSS & Google Fonts -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet" />
+  <!-- Alpine.js core -->
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #05070a;
+    }
+    .font-mono {
+      font-family: 'JetBrains Mono', monospace;
+    }
+    /* Simple custom scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: rgba(255, 255, 255, 0.02);
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.1);
+      border-radius: 999px;
+    }
+  </style>
+</head>
+<body class="text-slate-200 antialiased relative min-h-screen overflow-x-hidden flex flex-col" x-data="ledgerApp()">
+
+  <!-- Background Atmosphere Blur -->
+  <div class="absolute top-[-100px] left-[-100px] w-[500px] h-[500px] bg-emerald-500/10 rounded-full blur-[120px] pointer-events-none"></div>
+  <div class="absolute bottom-[-100px] right-[-100px] w-[500px] h-[500px] bg-blue-600/10 rounded-full blur-[120px] pointer-events-none"></div>
+
+  <!-- Loading Overlay -->
+  <div x-show="loading" class="fixed inset-0 bg-[#020408d0] backdrop-blur-md flex flex-col items-center justify-center z-50" x-transition>
+    <div class="w-12 h-12 border-4 border-emerald-500/20 border-t-emerald-400 rounded-full animate-spin"></div>
+    <span class="text-sm text-slate-400 mt-4 font-semibold tracking-wide">Syncing with Google Sheets...</span>
+  </div>
+
+  <!-- App Header -->
+  <header class="sticky top-0 bg-white/[0.03] border-b border-white/5 backdrop-blur-xl z-30 px-6 py-4 flex items-center justify-between shrink-0">
+    <div class="flex items-center gap-2.5">
+      <div class="w-9 h-9 bg-emerald-500 rounded-xl flex items-center justify-center shadow-[0_0_20px_rgba(16,185,129,0.3)] text-white">
+        <i data-lucide="arrow-left-right" class="rotate-45 w-4 h-4"></i>
+      </div>
+      <span class="font-extrabold text-lg text-white tracking-tight">OASIS<span class="text-emerald-400">LEDGER</span></span>
+    </div>
+    
+    <div class="flex items-center gap-4">
+      <span class="text-[10px] bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 font-bold px-3 py-1 rounded-full uppercase tracking-wider hidden sm:inline" x-text="userEmail"></span>
+      <button @click="activeTab = 'settings'" :class="activeTab === 'settings' ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400' : 'border-white/5 text-slate-400 hover:text-white hover:bg-white/5'" class="p-2 rounded-full border transition-all cursor-pointer">
+        <i data-lucide="settings" class="w-4.5 h-4.5"></i>
+      </button>
+    </div>
+  </header>
+
+  <!-- View Router Container -->
+  <main class="flex-1 px-4 md:px-8 py-6 max-w-2xl w-full mx-auto relative z-10 pb-28">
+    
+    <!-- Tab 1: Dashboard -->
+    <div x-show="activeTab === 'dashboard'" class="space-y-6">
+      <!-- Balance Card -->
+      <div class="relative bg-white/5 border border-white/10 rounded-3xl p-6 text-white shadow-2xl overflow-hidden backdrop-blur-lg">
+        <div class="absolute top-0 right-0 w-32 h-32 bg-emerald-500/10 rounded-full blur-2xl -mr-6 -mt-6"></div>
+        <div class="absolute -bottom-8 -left-8 w-40 h-40 bg-blue-500/10 rounded-full blur-3xl"></div>
+
+        <div class="flex justify-between items-start mb-4">
+          <div class="space-y-1">
+            <span class="text-xs font-semibold text-slate-400 uppercase tracking-widest">Available Net Balance</span>
+            <h3 class="text-3xl font-extrabold font-mono tracking-tight" x-text="formatCurrency(stats.netSavings)"></h3>
+          </div>
+          <div class="bg-white/5 border border-white/10 p-2.5 rounded-2xl">
+            <i data-lucide="wallet" class="text-emerald-400 w-5 h-5"></i>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-4 pt-4 border-t border-white/5">
+          <div class="space-y-0.5">
+            <span class="text-xs text-slate-400 font-medium flex items-center gap-1">
+              <i data-lucide="arrow-up-right" class="text-emerald-400 w-3 h-3"></i> Income
+            </span>
+            <span class="text-lg font-bold font-mono text-emerald-400" x-text="formatCurrency(stats.totalIncome)"></span>
+          </div>
+          <div class="space-y-0.5">
+            <span class="text-xs text-slate-400 font-medium flex items-center gap-1">
+              <i data-lucide="arrow-down-right" class="text-rose-400 w-3 h-3"></i> Expenses
+            </span>
+            <span class="text-lg font-bold font-mono text-rose-400" x-text="formatCurrency(stats.totalExpense)"></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Quick Actions -->
+      <div class="grid grid-cols-2 gap-4 bg-white/5 border border-white/10 p-4 rounded-3xl backdrop-blur-lg">
+        <button @click="openForm('income')" class="flex items-center justify-center gap-2 py-3 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/20 rounded-2xl text-emerald-400 font-bold text-xs transition-all uppercase tracking-wide cursor-pointer">
+          <i data-lucide="plus" class="w-4.5 h-4.5"></i> Log Income
+        </button>
+        <button @click="openForm('expense')" class="flex items-center justify-center gap-2 py-3 bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/20 rounded-2xl text-rose-400 font-bold text-xs transition-all uppercase tracking-wide cursor-pointer">
+          <i data-lucide="minus" class="w-4.5 h-4.5"></i> Log Expense
+        </button>
+      </div>
+
+      <!-- Recent Transactions List -->
+      <div class="bg-white/5 border border-white/10 rounded-3xl p-6 backdrop-blur-lg shadow-xl space-y-4">
+        <div class="flex justify-between items-center border-b border-white/5 pb-3">
+          <span class="text-xs font-bold text-slate-400 uppercase tracking-widest">Recent Logs</span>
+          <button @click="activeTab = 'ledger'" class="text-xs font-bold text-emerald-400 hover:underline">See All</button>
+        </div>
+        <div class="space-y-3 max-h-72 overflow-y-auto pr-1">
+          <template x-for="tx in recentTransactions" :key="tx.id">
+            <div @click="editTransaction(tx)" class="flex justify-between items-center p-2.5 hover:bg-white/5 rounded-2xl cursor-pointer transition-all border border-transparent hover:border-white/5">
+              <div class="flex items-center gap-3">
+                <div class="w-9 h-9 rounded-full flex items-center justify-center shrink-0 bg-white/5 border border-white/5">
+                  <i :data-lucide="tx.type === 'income' ? 'arrow-up-right' : 'arrow-down-right'" :class="tx.type === 'income' ? 'text-emerald-400' : 'text-rose-400'" class="w-4 h-4"></i>
+                </div>
+                <div>
+                  <h4 class="text-sm font-semibold text-white truncate max-w-[140px]" x-text="tx.description || tx.category"></h4>
+                  <span class="text-[10px] text-slate-500 block uppercase font-mono" x-text="tx.date"></span>
+                </div>
+              </div>
+              <span class="text-sm font-bold font-mono" :class="tx.type === 'income' ? 'text-emerald-400' : 'text-rose-400'" x-text="(tx.type === 'income' ? '+' : '-') + formatCurrency(tx.amount)"></span>
+            </div>
+          </template>
+          <template x-if="recentTransactions.length === 0">
+            <p class="text-slate-500 text-xs text-center py-4">No transactions logged yet.</p>
+          </template>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tab 2: Ledger Records -->
+    <div x-show="activeTab === 'ledger'" class="space-y-6">
+      <div class="flex items-center justify-between border-b border-white/5 pb-3">
+        <span class="text-xs font-bold text-slate-400 uppercase tracking-widest">All Records</span>
+        <span class="text-[10px] font-mono text-slate-500 uppercase font-bold" x-text="transactions.length + ' logs total'"></span>
+      </div>
+      <div class="space-y-3">
+        <template x-for="tx in transactions" :key="tx.id">
+          <div class="flex justify-between items-center p-4 bg-white/5 border border-white/10 rounded-2xl hover:border-white/20 transition-all">
+            <div class="flex items-center gap-3">
+              <div class="w-10 h-10 rounded-full flex items-center justify-center bg-white/[0.03] border border-white/5">
+                <i :data-lucide="tx.type === 'income' ? 'trending-up' : 'trending-down'" :class="tx.type === 'income' ? 'text-emerald-400' : 'text-rose-400'" class="w-5 h-5"></i>
+              </div>
+              <div>
+                <h4 class="text-sm font-bold text-white" x-text="tx.description || tx.category"></h4>
+                <div class="flex items-center gap-1.5 text-[11px] text-slate-400">
+                  <span class="font-bold uppercase text-[9px] bg-white/5 px-2 py-0.5 rounded-md" x-text="tx.category"></span>
+                  <span class="font-mono" x-text="tx.date"></span>
+                </div>
+              </div>
+            </div>
+            <div class="flex items-center gap-4">
+              <span class="text-sm font-bold font-mono" :class="tx.type === 'income' ? 'text-emerald-400' : 'text-rose-400'" x-text="(tx.type === 'income' ? '+' : '-') + formatCurrency(tx.amount)"></span>
+              <button @click="deleteTx(tx.id)" class="text-slate-500 hover:text-rose-400 transition-colors cursor-pointer p-1">
+                <i data-lucide="trash-2" class="w-4 h-4"></i>
+              </button>
+            </div>
+          </div>
+        </template>
+      </div>
+    </div>
+
+    <!-- Tab 3: Budgets -->
+    <div x-show="activeTab === 'budgets'" class="space-y-6">
+      <div class="bg-white/5 p-5 rounded-3xl border border-white/10 flex items-center gap-4">
+        <div class="bg-emerald-500/10 p-3 rounded-2xl text-emerald-400 shrink-0">
+          <i data-lucide="sliders" class="w-5.5 h-5.5"></i>
+        </div>
+        <div>
+          <h2 class="text-base font-bold text-white">Budget Plans</h2>
+          <p class="text-xs text-slate-400">Manage monthly limits mapped directly to Google Sheets database.</p>
+        </div>
+      </div>
+
+      <div class="space-y-4">
+        <template x-for="cat in categories" :key="cat">
+          <div class="bg-white/5 border border-white/10 rounded-2xl p-5 space-y-3" x-data="{ editing: false, newLimit: '' }">
+            <div class="flex justify-between items-center">
+              <div>
+                <h3 class="text-sm font-bold text-white capitalize" x-text="cat"></h3>
+                <span class="text-xs text-slate-400 block" x-text="'Spent ' + formatCurrency(getSpentAmount(cat)) + ' of ' + formatCurrency(getBudgetLimit(cat))"></span>
+              </div>
+              <button @click="editing = !editing" class="px-3 py-1.5 bg-white/5 border border-white/10 hover:bg-white/10 rounded-xl text-xs font-semibold cursor-pointer text-slate-300">
+                <span x-text="getBudgetLimit(cat) > 0 ? 'Edit Limit' : 'Set Limit'"></span>
+              </button>
+            </div>
+
+            <!-- Inline editor -->
+            <div x-show="editing" class="flex gap-2 animate-fade-in">
+              <input type="number" x-model="newLimit" placeholder="E.g. 500" class="bg-white/5 border border-white/10 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-hidden focus:border-emerald-400 flex-1 font-mono" />
+              <button @click="saveCatBudget(cat, newLimit); editing = false; newLimit = ''" class="px-3 py-1.5 bg-emerald-500 hover:bg-emerald-600 text-white rounded-xl text-xs font-bold cursor-pointer">Save</button>
+              <button @click="deleteBudget(cat); editing = false" class="px-3 py-1.5 bg-rose-500/20 text-rose-400 rounded-xl text-xs font-bold cursor-pointer" x-show="getBudgetLimit(cat) > 0">Clear</button>
+            </div>
+
+            <!-- Micro progress bar -->
+            <div class="w-full h-1.5 bg-white/5 rounded-full overflow-hidden border border-white/5" x-show="getBudgetLimit(cat) > 0">
+              <div class="h-full rounded-full transition-all duration-500" :style="'width: ' + Math.min((getSpentAmount(cat)/getBudgetLimit(cat))*100, 100) + '%; background-color: ' + (getSpentAmount(cat) > getBudgetLimit(cat) ? '#EF4444' : '#10B981')"></div>
+            </div>
+          </div>
+        </template>
+      </div>
+    </div>
+
+    <!-- Tab 4: Settings -->
+    <div x-show="activeTab === 'settings'" class="space-y-6">
+      <div class="bg-white/5 rounded-3xl p-6 border border-white/10 space-y-4">
+        <h3 class="text-sm font-bold text-white">Apps Script Metadata</h3>
+        <p class="text-xs text-slate-400 leading-relaxed">This deployment is synchronized seamlessly with your active spreadsheet rows. Every transaction record or budget limit adjusted inside this portal is stored safely inside Google Drive.</p>
+        <div class="p-4 bg-white/[0.02] border border-white/5 rounded-2xl space-y-2">
+          <span class="text-xs text-slate-300 font-bold block">User Identity</span>
+          <span class="text-xs font-mono text-slate-500 block" x-text="userEmail"></span>
+        </div>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- Form Modal popup window -->
+  <div x-show="formOpen" class="fixed inset-0 bg-[#020408d0] backdrop-blur-md flex items-end sm:items-center justify-center z-50 p-0 sm:p-4" x-transition>
+    <div class="bg-slate-950/90 w-full sm:max-w-sm rounded-t-3xl sm:rounded-3xl shadow-2xl border border-white/10 flex flex-col max-h-[92vh] overflow-hidden backdrop-blur-xl">
+      <div class="px-6 pt-6 pb-4 flex justify-between items-center border-b border-white/5">
+        <h2 class="text-base font-bold text-white capitalize" x-text="formType === 'income' ? 'Log Income' : 'Log Expense'"></h2>
+        <button @click="formOpen = false" class="p-1.5 rounded-full hover:bg-white/5 text-slate-400 hover:text-white transition-colors cursor-pointer">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      
+      <div class="p-6 space-y-4 flex-1 overflow-y-auto">
+        <div>
+          <label class="text-[10px] font-bold text-slate-500 uppercase tracking-wider block mb-1">Amount ($)</label>
+          <input type="number" x-model="formAmount" class="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2 text-sm text-white focus:outline-hidden focus:border-emerald-400 font-mono" required />
+        </div>
+        
+        <div>
+          <label class="text-[10px] font-bold text-slate-500 uppercase tracking-wider block mb-1">Category</label>
+          <select x-model="formCategory" class="w-full bg-[#05070a] border border-white/10 rounded-xl px-4 py-2 text-sm text-white focus:outline-hidden focus:border-emerald-400 capitalize">
+            <template x-for="cat in categories" :key="cat">
+              <option :value="cat" x-text="cat"></option>
+            </template>
+          </select>
+        </div>
+
+        <div>
+          <label class="text-[10px] font-bold text-slate-500 uppercase tracking-wider block mb-1">Date</label>
+          <input type="date" x-model="formDate" class="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2 text-sm text-white focus:outline-hidden focus:border-emerald-400 font-mono" required />
+        </div>
+
+        <div>
+          <label class="text-[10px] font-bold text-slate-500 uppercase tracking-wider block mb-1">Notes / Description</label>
+          <input type="text" x-model="formDesc" placeholder="Optional notes..." class="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2 text-sm text-white focus:outline-hidden focus:border-emerald-400" />
+        </div>
+
+        <button @click="submitForm()" class="w-full py-3 bg-emerald-500 hover:bg-emerald-600 text-white rounded-xl text-sm font-bold transition-all shadow-lg cursor-pointer uppercase tracking-wider mt-4">Save Record</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Sticky Bottom Navigation Bar -->
+  <nav class="fixed bottom-0 left-0 right-0 bg-slate-950/80 backdrop-blur-md border-t border-white/5 z-30 px-4 py-3 shrink-0">
+    <div class="max-w-md mx-auto grid grid-cols-3 gap-1">
+      <button @click="activeTab = 'dashboard'" :class="activeTab === 'dashboard' ? 'text-emerald-400' : 'text-slate-500 hover:text-slate-300'" class="flex flex-col items-center gap-1.5 py-1 text-[10px] font-semibold transition-all cursor-pointer">
+        <i data-lucide="layout-dashboard" class="w-5 h-5"></i>
+        <span>Dashboard</span>
+      </button>
+
+      <button @click="activeTab = 'ledger'" :class="activeTab === 'ledger' ? 'text-emerald-400' : 'text-slate-500 hover:text-slate-300'" class="flex flex-col items-center gap-1.5 py-1 text-[10px] font-semibold transition-all cursor-pointer">
+        <i data-lucide="history" class="w-5 h-5"></i>
+        <span>Records</span>
+      </button>
+
+      <button @click="activeTab = 'budgets'" :class="activeTab === 'budgets' ? 'text-emerald-400' : 'text-slate-500 hover:text-slate-300'" class="flex flex-col items-center gap-1.5 py-1 text-[10px] font-semibold transition-all cursor-pointer">
+        <i data-lucide="piggy-bank" class="w-5 h-5"></i>
+        <span>Budgets</span>
+      </button>
+    </div>
+  </nav>
+
+  <script>
+    // Native framework adapter to Alpine State Engine
+    function ledgerApp() {
+      return {
+        activeTab: 'dashboard',
+        loading: true,
+        transactions: [],
+        budgets: [],
+        userEmail: 'local.user@ledger.io',
+        categories: ['food', 'bills', 'lifestyle', 'travel', 'subscriptions', 'creative', 'salary'],
+        
+        // Modal state
+        formOpen: false,
+        formType: 'expense',
+        formAmount: '',
+        formCategory: 'food',
+        formDate: new Date().toISOString().split('T')[0],
+        formDesc: '',
+        editingId: null,
+
+        // Hydration logic
+        init() {
+          this.syncData();
+        },
+
+        syncData() {
+          this.loading = true;
+          // Run asynchronous Apps Script server handler
+          google.script.run
+            .withSuccessHandler((data) => {
+              this.transactions = data.transactions || [];
+              this.budgets = data.budgets || [];
+              this.userEmail = data.userEmail || "user@gmail.com";
+              this.loading = false;
+              // Reinitialize lucide icons inside Sandbox
+              setTimeout(() => { lucide.createIcons(); }, 150);
+            })
+            .withFailureHandler((err) => {
+              alert("Google sync error: " + err);
+              this.loading = false;
+            })
+            .getLedgerData();
+        },
+
+        // Computations & Helpers
+        get stats() {
+          let income = 0;
+          let expense = 0;
+          this.transactions.forEach(t => {
+            if (t.type === 'income') income += Number(t.amount);
+            else expense += Number(t.amount);
+          });
+          return {
+            totalIncome: income,
+            totalExpense: expense,
+            netSavings: income - expense
+          };
+        },
+
+        get recentTransactions() {
+          return [...this.transactions]
+            .sort((a,b) => new Date(b.date) - new Date(a.date))
+            .slice(0, 5);
+        },
+
+        formatCurrency(num) {
+          return '$' + Number(num).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        },
+
+        getSpentAmount(category) {
+          return this.transactions
+            .filter(t => t.type === 'expense' && t.category === category)
+            .reduce((sum, t) => sum + Number(t.amount), 0);
+        },
+
+        getBudgetLimit(category) {
+          const b = this.budgets.find(item => item.category === category);
+          return b ? b.limit : 0;
+        },
+
+        // Form Triggers
+        openForm(type) {
+          this.editingId = null;
+          this.formType = type;
+          this.formAmount = '';
+          this.formCategory = 'food';
+          this.formDate = new Date().toISOString().split('T')[0];
+          this.formDesc = '';
+          this.formOpen = true;
+        },
+
+        submitForm() {
+          const payload = {
+            id: this.editingId || 'tx_' + Math.random().toString(36).substring(2, 9),
+            date: this.formDate,
+            type: this.formType,
+            category: this.formCategory,
+            amount: Number(this.formAmount),
+            description: this.formDesc
+          };
+          this.loading = true;
+          this.formOpen = false;
+          google.script.run
+            .withSuccessHandler((data) => {
+              this.transactions = data.transactions;
+              this.budgets = data.budgets;
+              this.loading = false;
+              setTimeout(() => { lucide.createIcons(); }, 150);
+            })
+            .addOrUpdateTransaction(payload);
+        },
+
+        deleteTx(id) {
+          if (confirm("Are you sure you want to delete this ledger row?")) {
+            this.loading = true;
+            google.script.run
+              .withSuccessHandler((data) => {
+                this.transactions = data.transactions;
+                this.loading = false;
+                setTimeout(() => { lucide.createIcons(); }, 150);
+              })
+              .deleteTransaction(id);
+          }
+        },
+
+        saveCatBudget(cat, limit) {
+          this.loading = true;
+          google.script.run
+            .withSuccessHandler((data) => {
+              this.budgets = data.budgets;
+              this.loading = false;
+              setTimeout(() => { lucide.createIcons(); }, 150);
+            })
+            .saveBudget(cat, Number(limit));
+        },
+
+        deleteBudget(cat) {
+          this.loading = true;
+          google.script.run
+            .withSuccessHandler((data) => {
+              this.budgets = data.budgets;
+              this.loading = false;
+              setTimeout(() => { lucide.createIcons(); }, 150);
+            })
+            .removeBudget(cat);
+        }
+      };
+    }
+  </script>
+</body>
+</html>
